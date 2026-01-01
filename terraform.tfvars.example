@@ -1,0 +1,7 @@
+target_node = "pve-node1"
+
+pm_password = "your-proxmox-password-here"
+
+ubuntu_template_id  = 9000
+windows_template_id = 9001
+

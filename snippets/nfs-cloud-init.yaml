@@ -1,0 +1,18 @@
+#cloud-config
+packages:
+  - nfs-kernel-server
+
+write_files:
+  - path: /etc/exports
+    content: |
+      /srv/nfs *(rw,sync,no_subtree_check,no_root_squash)
+    append: true
+
+runcmd:
+  - mkdir -p /srv/nfs/shared
+  - chmod -R 777 /srv/nfs
+  - chown -R nobody:nogroup /srv/nfs
+  - exportfs -ra
+  - systemctl enable nfs-server
+  - systemctl restart nfs-server
+  - echo "NFS server setup complete" > /srv/nfs/shared/README.txt

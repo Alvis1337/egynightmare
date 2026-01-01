@@ -1,0 +1,17 @@
+terraform.tfvars
+*.tfstate
+*.tfstate.*
+.terraform
+.terraform.lock.hcl
+
+.idea
+*.iml
+
+*.log
+terraform-plugin-proxmox.log
+
+.DS_Store
+Thumbs.db
+
+*-test.zip
+test-*/

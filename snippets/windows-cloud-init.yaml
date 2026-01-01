@@ -1,0 +1,100 @@
+#cloud-config
+write_files:
+  - path: C:\CloudInit\setup.ps1
+    encoding: utf-8
+    content: |
+      # Bot Setup Script
+      $ErrorActionPreference = "Stop"
+      $base = "C:\Bot"
+      $logFile = "C:\CloudInit\setup.log"
+      
+      function Write-Log {
+          param($Message)
+          $timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
+          "$timestamp - $Message" | Out-File -Append -FilePath $logFile
+          Write-Host $Message
+      }
+      
+      Write-Log "Starting bot setup..."
+      
+      # Create base directory
+      New-Item -ItemType Directory -Force -Path $base | Out-Null
+      Set-Location $base
+      
+      # Download and extract phBot
+      Write-Log "Downloading phBot..."
+      $phbotUrl = "YOUR_PHBOT_DOWNLOAD_URL"
+      try {
+          Invoke-WebRequest -Uri $phbotUrl -OutFile "phbot.zip" -UseBasicParsing
+          Write-Log "Extracting phBot..."
+          Expand-Archive -Path "phbot.zip" -DestinationPath "phbot" -Force
+      } catch {
+          Write-Log "Error downloading phBot: $_"
+          exit 1
+      }
+      
+      # Download Silkroad from Google Drive
+      Write-Log "Downloading Silkroad from Google Drive..."
+      $gdriveId = "1fXBFt79lI15jm2GQOG0BaSVVpeuBb8DS"
+      
+      # Function to download large files from Google Drive
+      function Download-GoogleDrive {
+          param($FileId, $Destination)
+          
+          try {
+              Write-Log "Downloading from Google Drive..."
+              $downloadUrl = "https://drive.usercontent.google.com/download?id=$FileId&export=download&confirm=t"
+              
+              $ProgressPreference = 'SilentlyContinue'
+              Invoke-WebRequest -Uri $downloadUrl -OutFile $Destination -UseBasicParsing
+              $ProgressPreference = 'Continue'
+              
+              $fileSize = (Get-Item $Destination).Length
+              Write-Log "Download complete (Size: $([math]::Round($fileSize/1MB, 2)) MB)"
+              
+              # Verify it's not an HTML error page
+              if ($fileSize -lt 1MB) {
+                  $content = Get-Content $Destination -Raw -ErrorAction SilentlyContinue
+                  if ($content -match '<html|<!DOCTYPE') {
+                      throw "Downloaded HTML page instead of file. Check if file is publicly shared."
+                  }
+              }
+          } catch {
+              Write-Log "Error downloading: $_"
+              throw
+          }
+      }
+      
+      try {
+          Download-GoogleDrive -FileId $gdriveId -Destination "$base\silkroad.zip"
+          Write-Log "Extracting Silkroad..."
+          Expand-Archive -Path "silkroad.zip" -DestinationPath "silkroad" -Force
+      } catch {
+          Write-Log "Error downloading Silkroad: $_"
+          exit 1
+      }
+      
+      # Create startup script
+      Write-Log "Creating startup configuration..."
+      $startupScript = @"
+Set-Location C:\Bot
+Start-Process "phbot\phBot.exe" -WorkingDirectory "C:\Bot\phbot"
+"@
+      $startupScript | Out-File -FilePath "$base\start-bot.ps1" -Encoding UTF8
+      
+      # Optional: Create scheduled task to start on logon
+      $action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-ExecutionPolicy Bypass -File C:\Bot\start-bot.ps1"
+      $trigger = New-ScheduledTaskTrigger -AtLogOn
+      $principal = New-ScheduledTaskPrincipal -UserId "$env:USERNAME" -LogonType Interactive -RunLevel Highest
+      Register-ScheduledTask -TaskName "Start phBot" -Action $action -Trigger $trigger -Principal $principal -Force
+      
+      Write-Log "Setup complete!"
+      Write-Log "phBot installed to: $base\phbot"
+      Write-Log "Silkroad installed to: $base\silkroad"
+
+      # Start the bot
+      Write-Log "Starting phBot..."
+      Start-Process "$base\phbot\phBot.exe" -WorkingDirectory "$base\phbot"
+
+runcmd:
+  - powershell.exe -ExecutionPolicy Bypass -File C:\CloudInit\setup.ps1
